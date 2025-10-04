@@ -1,0 +1,388 @@
+#include <iostream>
+#include <sstream>
+#include <algorithm>
+#include <iomanip>
+#include <cmath>
+#include <bitset>
+#include <string>
+#include <limits>
+
+typedef long long ll;
+
+// 明确使用std命名空间中的相关内容，以下为示例，如有遗漏可根据实际编译报错补充
+const int add_mod = 65536;
+const int mul_mod = 65537;
+
+// 三种运算，输入输出均为16位字符串
+unsigned int trans(std::string t) // 16位字符串转为对应的整数
+{
+    if (t == "0000000000000000")
+        return 65536;
+    unsigned int temp = 0;
+    for (int i = 15; i >= 0; i--)
+    {
+        temp += (t[i] - '0') * std::pow(2, 15 - i);
+    }
+    return temp;
+}
+
+std::string trans(unsigned int t) // 整数转为16位字符串
+{
+    std::string s;
+    if (t >= 65536)
+        return "0000000000000000";
+    while (t!= 0)
+    {
+        s += char(t % 2 + '0');
+        t /= 2;
+    }
+    std::reverse(s.begin(), s.end());
+    std::stringstream ss;
+    ss << std::setw(16) << std::setfill('0') << std::right << s;
+    return ss.str();
+}
+
+std::string yihuo(std::string a, std::string b) // 异或
+{
+    std::string c = "";
+    for (int i = 0; i < 16; i++)
+    {
+        if (a[i] == b[i])
+            c += '0';
+        else
+            c += '1';
+    }
+    return c;
+}
+
+std::string add(std::string a, std::string b) // 模加
+{
+    unsigned int t = trans(a) + trans(b);
+    t = t % add_mod;
+    std::string s = trans(t);
+    return s;
+}
+
+std::string mul(std::string a, std::string b) // 模乘
+{
+    long long a1 = trans(a) == 0? (1 << 16) : trans(a);
+    long long a2 = trans(b) == 0? (1 << 16) : trans(b);
+    unsigned int a3 = (a1 * a2) % mul_mod;
+    return trans(a3);
+}
+
+// 密钥扩展
+std::string key[60];
+std::string my = "01001010101100101010110010101011001010101100101010110010101000001100101010110010101011001010101100101010110010101011001010100000";
+
+std::string roll_left(std::string t) // 128比特密钥循环左移25位
+{
+    std::string s = t;
+    for (int i = 0; i < t.length(); i++)
+    {
+        t[i] = s[(i + 25) % 128];
+    }
+    return t;
+}
+
+void extend(std::string t) // 将输入的128比特密钥扩展为52个16比特的子密钥
+{
+    int i;
+    for (i = 0; i < 6; i++)
+    {
+        key[i * 8 + 1] = t.substr(0, 16);
+        key[i * 8 + 2] = t.substr(16, 16);
+        key[i * 8 + 3] = t.substr(32, 16);
+        key[i * 8 + 4] = t.substr(48, 16);
+        key[i * 8 + 5] = t.substr(64, 16);
+        key[i * 8 + 6] = t.substr(80, 16);
+        key[i * 8 + 7] = t.substr(96, 16);
+        key[i * 8 + 8] = t.substr(112, 16);
+        roll_left(t);
+    }
+    key[i * 8 + 1] = t.substr(0, 16);
+    key[i * 8 + 2] = t.substr(16, 16);
+    key[i * 8 + 3] = t.substr(32, 16);
+    key[i * 8 + 4] = t.substr(48, 16);
+}
+
+// 加密过程
+std::string idea_round(std::string t, int i) // 第i轮加密——64比特输入64比特输出
+{
+    std::string x1, x2, x3, x4, w1, w2, w3, w4, z1, z2, z3, z4, z5, z6;
+    x1 = t.substr(0, 16), x2 = t.substr(16, 16), x3 = t.substr(32, 16), x4 = t.substr(48, 16); // 4个16比特输入
+    z1 = key[(i - 1) * 6 + 1], z2 = key[(i - 1) * 6 + 2], z3 = key[(i - 1) * 6 + 3], z4 = key[(i - 1) * 6 + 4], z5 = key[(i - 1) * 6 + 5], z6 = key[(i - 1) * 6 + 6]; // 6个16比特密钥
+    std::string t1, t2, t3, t4, t21, t5, t6, t7, t8, t9, t10;
+    t1 = mul(x1, z1);
+    t2 = add(x2, z2);
+    t3 = add(x3, z3);
+    t4 = mul(x4, z4);
+
+    t5 = yihuo(t1, t3);
+    t6 = yihuo(t2, t4);
+    t7 = mul(t5, z5);
+    t8 = add(t6, t7);
+    t9 = mul(t8, z6);
+    t10 = add(t7, t9);
+    w1 = yihuo(t1, t9);
+    w2 = yihuo(t9, t3);
+    w3 = yihuo(t2, t10);
+    w4 = yihuo(t10, t4);
+    return w1 + w2 + w3 + w4;
+}
+
+std::string out_trans(std::string t) // 输出变换
+{
+    std::string x1, x2, x3, x4;
+    x1 = t.substr(0, 16), x2 = t.substr(16, 16), x3 = t.substr(32, 16), x4 = t.substr(48, 16); // 4个16比特输入
+    std::string y1, y2, y3, y4;
+    y1 = mul(x1, key[49]);
+    y2 = add(x3, key[50]);
+    y3 = add(x2, key[51]);
+    y4 = mul(x4, key[52]);
+    return y1 + y2 + y3 + y4;
+}
+
+std::string IDEA(std::string X) // 加密
+{
+    extend(my);
+    for (int i = 1; i <= 8; i++)
+    {
+        X = idea_round(X, i);
+    }
+    X = out_trans(X);
+    return X;
+}
+
+// 解密
+std::string key2[60];
+
+void exgcd(ll a, ll b, ll& d, ll& x, ll& y)
+{
+    if (!b)
+    {
+        d = a;
+        x = 1;
+        y = 0;
+    }
+    else
+    {
+        exgcd(b, a % b, d, y, x);
+        y -= x * (a / b);
+    }
+}
+
+unsigned int inv(ll a, ll p) // 求a模p的乘法逆元
+{
+    ll d, x, y;
+    exgcd(a, p, d, x, y);
+    return d == 1? (x + p) % p : -1;
+}
+
+unsigned int add_ni(ll a, ll p) // 求a模p的加法逆元
+{
+    ll b = -a;
+    if (b < 0)
+        b += p;
+    return b;
+}
+
+void dkey() // 通过加密秘钥求得解密密钥
+{
+    for (int i = 1; i <= 9; i++)
+    {
+        for (int j = 1; j <= 4; j++)
+        {
+            int t = 6 * (10 - i - 1) + j;
+            if (j == 1 || j == 4)
+                key2[(i - 1) * 6 + j] = trans(inv(trans(key[t]), static_cast<ll>(std::pow(2, 16)) + 1));
+            else
+            {
+                if (i == 1 || i == 9)
+                {
+                    key2[(i - 1) * 6 + j] = trans(add_ni(trans(key[t]), static_cast<ll>(std::pow(2, 16))));
+                }
+                else
+                {
+                    if (j == 2)
+                        key2[(i - 1) * 6 + j] = trans(add_ni(trans(key[t + 1]), static_cast<ll>(std::pow(2, 16))));
+                    else
+                        key2[(i - 1) * 6 + j] = trans(add_ni(trans(key[t - 1]), static_cast<ll>(std::pow(2, 16))));
+                }
+            }
+        }
+    }
+    for (int i = 1; i <= 8; i++)
+    {
+        key2[(i - 1) * 6 + 5] = key[(9 - i - 1) * 6 + 5];
+        key2[(i - 1) * 6 + 6] = key[(9 - i - 1) * 6 + 6];
+    }
+}
+
+std::string jiemi_round(std::string t, int i) // 第i轮解密——64比特输入64比特输出
+{
+    std::string x1, x2, x3, x4, w1, w2, w3, w4, z1, z2, z3, z4, z5, z6;
+    x1 = t.substr(0, 16), x2 = t.substr(16, 16), x3 = t.substr(32, 16), x4 = t.substr(48, 16); // 4个16比特输入
+    z1 = key2[(i - 1) * 6 + 1], z2 = key2[(i - 1) * 6 + 2], z3 = key2[(i - 1) * 6 + 3], z4 = key2[(i - 1) * 6 + 4], z5 = key2[(i - 1) * 6 + 5], z6 = key2[(i - 1) * 6 + 6]; // 6个16比特密钥
+    std::string t1, t2, t3, t4, t5, t6, t7, t8, t9, t10;
+    t1 = mul(x1, z1);
+    t2 = add(x2, z2);
+    t3 = add(x3, z3);
+    t4 = mul(x4, z4);
+
+    t5 = yihuo(t1, t3);
+    t6 = yihuo(t2, t4);
+    t7 = mul(t5, z5);
+    t8 = add(t6, t7);
+    t9 = mul(t8, z6);
+    t10 = add(t7, t9);
+    w1 = yihuo(t1, t9);
+    w2 = yihuo(t9, t3);
+    w3 = yihuo(t2, t10);
+    w4 = yihuo(t10, t4);
+    return w1 + w2 + w3 + w4;
+}
+
+std::string out_trans2(std::string t) // 输出变换
+{
+    std::string x1, x2, x3, x4;
+    x1 = t.substr(0, 16), x2 = t.substr(16, 16), x3 = t.substr(32, 16), x4 = t.substr(48, 16); // 4个16比特输入
+    std::string y1, y2, y3, y4;
+    y1 = mul(x1, key2[49]);
+    y2 = add(x3, key2[50]);
+    y3 = add(x2, key2[51]);
+    y4 = mul(x4, key2[52]);
+    return y1 + y2 + y3 + y4;
+}
+
+std::string jiemi(std::string X) // 解密
+{
+    dkey();
+    for (int i = 1; i <= 8; i++)
+    {
+        X = jiemi_round(X, i);
+    }
+    X = out_trans2(X);
+    return X;
+}
+
+std::string stringToBinary64(const std::string& input)
+{
+    std::string result = "";
+
+    // 遍历输入字符串的每个字符，将其转换为二进制并拼接
+    for (size_t i = 0; i < input.length(); ++i)
+    {
+        char c = input[i];
+        std::bitset<8> binary(c);
+        result += binary.to_string();
+    }
+
+    // 如果拼接后的二进制长度不是64的倍数，补充零使其成为64的倍数
+    while (result.length() % 64!= 0)
+    {
+        result += "00000000";
+    }
+
+    return result;
+}
+
+std::string binaryToAscii(const std::string& binary)
+{
+    std::string result = "";
+
+    // 按每64位进行切分处理
+    for (size_t i = 0; i < binary.length(); i += 64)
+    {
+        std::string subBinary = binary.substr(i, 64);
+
+        // 将每64位二进制按每8位切分，转换为字符
+        for (size_t j = 0; j < 64; j += 8)
+        {
+            std::string byte = subBinary.substr(j, 8);
+            char character = static_cast<char>(std::bitset<8>(byte).to_ulong());
+            result += character;
+        }
+    }
+
+    return result;
+}
+int main()
+{
+    std::string X;  // 明文
+    std::string miwen, mingwen;
+    int choice; // 用户的选择
+
+    while (true)
+    {
+        // 提供选项
+        std::cout << "请选择操作:" << std::endl;
+        std::cout << "1. 加密" << std::endl;
+        std::cout << "2. 解密" << std::endl;
+        std::cout << "3. 退出" << std::endl;
+        std::cout << "请输入选择(1/2/3): ";
+
+        std::cin >> choice;
+
+        if (choice == 1)
+        {
+            // 用户选择加密
+            std::cout << "请输入明文: ";
+            std::cin >> X;  // 获取用户输入的明文
+
+            // 将明文转换为二进制字符串
+            std::string X_binary = stringToBinary64(X);
+
+            // 计算数据块数量
+            size_t num_blocks = X_binary.length() / 64;
+
+            std::string encrypted_text = "";
+            for (size_t i = 0; i < num_blocks; ++i)
+            {
+                std::string block = X_binary.substr(i * 64, 64);
+                std::string encrypted_block = IDEA(block);
+                encrypted_text += encrypted_block;
+            }
+
+            std::cout << "明文：" << X << std::endl;
+            std::cout << "密文：" << encrypted_text << std::endl;
+        }
+        else if (choice == 2)
+        {
+            // 用户选择解密
+            std::cout << "请输入密文: ";
+            std::cin >> X;  // 获取用户输入的密文
+
+            // 计算数据块数量
+            size_t num_blocks = X.length() / 64;
+
+            std::string decrypted_text = "";
+            for (size_t i = 0; i < num_blocks; ++i)
+            {
+                std::string block = X.substr(i * 64, 64);
+                std::string decrypted_block = jiemi(block);
+                decrypted_text += decrypted_block;
+            }
+
+            std::string mingwen1 = binaryToAscii(decrypted_text);
+            std::cout << "密文：" << X << std::endl;
+            std::cout << "解密后的明文：" << mingwen1 << std::endl;
+        }
+        else if (choice == 3)
+        {
+            // 用户选择退出
+            std::cout << "程序退出！" << std::endl;
+            break;  // 退出循环，结束程序
+        }
+        else
+        {
+            std::cout << "无效选择，请重新输入!" << std::endl;  // 输入无效时提示
+
+            // 清理输入缓冲区
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        }
+    }
+
+    return 0;
+}
